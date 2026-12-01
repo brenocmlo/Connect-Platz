@@ -8,10 +8,15 @@ import {
   Check,
   ExternalLink,
   MessageSquare,
-  Building2,
   Sparkles,
   Info,
+  Copy,
 } from "lucide-react";
+import {
+  buildPropertyCaptureUrl,
+  buildPropertyPublicPageUrl,
+} from "@/lib/tracking/captureLinks";
+import { copyText } from "./propertyFicha";
 
 interface PublishLandingModalProps {
   isOpen: boolean;
@@ -35,14 +40,24 @@ export function PublishLandingModal({
   property,
   onToggleLandingPage,
 }: PublishLandingModalProps) {
-  const [copied, setCopied] = useState(false);
+  const [copiedBoost, setCopiedBoost] = useState(false);
+  const [copiedPublic, setCopiedPublic] = useState(false);
   const [isUpdating, setIsUpdating] = useState(false);
   const [phoneNumber, setPhoneNumber] = useState("");
 
   if (!isOpen || !property) return null;
 
   const isNaLanding = property.exibirNaLandingPage !== false;
-  const publicUrl = `${typeof window !== "undefined" ? window.location.origin : ""}/#imoveis`;
+  const origin =
+    typeof window !== "undefined" ? window.location.origin : "https://connectplatz.com.br";
+
+  const boostUrl = buildPropertyCaptureUrl(origin, {
+    id: property.id,
+    slug: property.slug,
+    nome: property.nome,
+  });
+  const publicUrl = buildPropertyPublicPageUrl(origin, property.slug);
+  const shareUrl = isNaLanding ? publicUrl : boostUrl;
 
   const handleToggle = async () => {
     try {
@@ -53,16 +68,27 @@ export function PublishLandingModal({
     }
   };
 
-  const handleCopyLink = () => {
-    navigator.clipboard.writeText(publicUrl);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+  const handleCopyBoost = async () => {
+    if (await copyText(boostUrl)) {
+      setCopiedBoost(true);
+      setTimeout(() => setCopiedBoost(false), 2000);
+    }
+  };
+
+  const handleCopyPublic = async () => {
+    if (await copyText(publicUrl)) {
+      setCopiedPublic(true);
+      setTimeout(() => setCopiedPublic(false), 2000);
+    }
   };
 
   const handleSendWhatsApp = () => {
     const cleanPhone = phoneNumber.replace(/\D/g, "");
+    const local = [property.bairro, property.cidade].filter(Boolean).join(", ");
     const text = encodeURIComponent(
-      `Olá! Confira este imóvel exclusivo na Connect Platz: "${property.nome}" em ${property.bairro || ""}, ${property.cidade || ""}.\nVeja mais em: ${publicUrl}`
+      `Olá! Confira este imóvel exclusivo na Connect Platz: "${property.nome}"${
+        local ? ` em ${local}` : ""
+      }.\nVeja mais em: ${shareUrl}`
     );
     const targetUrl = cleanPhone
       ? `https://wa.me/55${cleanPhone}?text=${text}`
@@ -72,16 +98,16 @@ export function PublishLandingModal({
 
   return (
     <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 animate-fadeIn">
-      <div className="bg-card border border-border rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden animate-scaleIn">
+      <div className="bg-card border border-border rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden animate-scaleIn max-h-[92dvh] flex flex-col">
         {/* Header do Modal */}
-        <div className="p-5 border-b border-border flex items-center justify-between">
+        <div className="p-5 border-b border-border flex items-center justify-between shrink-0">
           <div className="flex items-center gap-3">
             <div className="w-9 h-9 rounded-xl bg-connect-blue/10 flex items-center justify-center text-connect-blue">
               <Globe className="w-5 h-5" />
             </div>
             <div>
               <h2 className="text-base font-bold text-foreground">
-                Publicação na Landing Page
+                Links & Publicação do Empreendimento
               </h2>
               <p className="text-xs text-muted-foreground truncate max-w-[280px]">
                 {property.nome}
@@ -89,6 +115,7 @@ export function PublishLandingModal({
             </div>
           </div>
           <button
+            type="button"
             onClick={onClose}
             className="w-8 h-8 rounded-full hover:bg-muted text-muted-foreground flex items-center justify-center transition-colors"
           >
@@ -97,8 +124,58 @@ export function PublishLandingModal({
         </div>
 
         {/* Corpo do Modal */}
-        <div className="p-5 space-y-5">
-          {/* Card de Status na Landing Page */}
+        <div className="p-5 space-y-4 overflow-y-auto">
+          {/* Destaque: Link para Impulsionar no Instagram (Formulário Direto) */}
+          <div className="rounded-xl border border-connect-blue/30 bg-connect-blue/5 p-3.5 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <label className="text-xs font-bold text-foreground flex items-center gap-1.5">
+                <Sparkles className="w-3.5 h-3.5 text-platz-gold" />
+                <span>Link para Impulsionar no Instagram (Formulário Direto)</span>
+              </label>
+              {property.slug && (
+                <a
+                  href={`/captura/${encodeURIComponent(property.slug)}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-[11px] font-bold text-connect-blue hover:underline inline-flex items-center gap-1 shrink-0"
+                >
+                  <span>Abrir</span>
+                  <ExternalLink className="w-3 h-3" />
+                </a>
+              )}
+            </div>
+            <p className="text-[11px] text-muted-foreground">
+              Cole esta URL no botão <strong>Impulsionar</strong> do vídeo/Reels. Abre direto o
+              formulário deste empreendimento e envia o lead como <strong>Meta Ads</strong> para a roleta.
+            </p>
+            <div className="flex items-center gap-2">
+              <input
+                type="text"
+                readOnly
+                value={boostUrl}
+                className="flex-1 bg-background border border-border rounded-lg px-3 py-2 text-[11px] font-mono text-foreground select-all focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={handleCopyBoost}
+                className="bg-connect-blue hover:bg-[#0D478F] text-white px-3 py-2 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all shrink-0 shadow-sm"
+              >
+                {copiedBoost ? (
+                  <>
+                    <Check className="w-3.5 h-3.5" />
+                    <span>Copiado!</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-3.5 h-3.5" />
+                    <span>Copiar</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+
+          {/* Card de Status na Vitrine Pública */}
           <div className="bg-muted/40 border border-border rounded-xl p-4 flex items-center justify-between gap-4">
             <div className="space-y-1">
               <div className="flex items-center gap-2">
@@ -108,20 +185,21 @@ export function PublishLandingModal({
                   }`}
                 />
                 <span className="text-xs font-bold text-foreground">
-                  Status: {isNaLanding ? "Visível no Site Vitrine" : "Oculto no Site"}
+                  Vitrine: {isNaLanding ? "Visível no Site Oficial" : "Oculto na Vitrine"}
                 </span>
               </div>
               <p className="text-[11px] text-muted-foreground">
                 {isNaLanding
-                  ? "Este imóvel está publicado e recebendo visitas na sua vitrine oficial."
-                  : "Ative para exibir este imóvel imediatamente na vitrine pública para clientes."}
+                  ? "Publicado na vitrine geral e com ficha completa ativa."
+                  : "Oculto da vitrine geral (o link de Impulsionar acima continua funcionando normalmente)."}
               </p>
             </div>
 
             <button
+              type="button"
               onClick={handleToggle}
               disabled={isUpdating}
-              className={`px-4 py-2 rounded-xl text-xs font-bold transition-all shadow-sm ${
+              className={`px-4 py-2 rounded-lg text-xs font-bold transition-all shadow-sm shrink-0 ${
                 isNaLanding
                   ? "bg-emerald-600 hover:bg-emerald-700 text-white"
                   : "bg-connect-blue hover:bg-[#0D478F] text-white"
@@ -130,23 +208,47 @@ export function PublishLandingModal({
               {isUpdating
                 ? "Atualizando..."
                 : isNaLanding
-                ? "Desativar"
-                : "Ativar na Landing"}
+                ? "Ocultar"
+                : "Ativar na Vitrine"}
             </button>
           </div>
 
-          {/* Link para ver o site vitrine oficial */}
-          <div className="flex items-center justify-between text-xs pt-1">
-            <span className="text-muted-foreground">Quer ver como está a sua vitrine?</span>
-            <a
-              href="/"
-              target="_blank"
-              rel="noreferrer"
-              className="text-connect-blue font-bold flex items-center gap-1 hover:underline"
-            >
-              Ver Landing Page Completa
-              <ExternalLink className="w-3.5 h-3.5" />
-            </a>
+          {/* Link da Ficha Completa */}
+          <div className="space-y-1.5 pt-1">
+            <div className="flex items-center justify-between">
+              <label className="text-xs font-bold text-foreground">
+                Link Público da Ficha Completa
+              </label>
+              <a
+                href={publicUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="text-[11px] text-connect-blue font-bold flex items-center gap-1 hover:underline"
+              >
+                <span>Ver Ficha</span>
+                <ExternalLink className="w-3 h-3" />
+              </a>
+            </div>
+            <div className="flex items-center gap-2">
+              <input
+                type="text"
+                readOnly
+                value={publicUrl}
+                className="flex-1 bg-muted/60 border border-border rounded-lg px-3 py-2 text-[11px] font-mono text-muted-foreground select-all focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={handleCopyPublic}
+                className="bg-card border border-border hover:bg-muted text-foreground p-2 rounded-lg text-xs font-bold transition-colors"
+                title="Copiar link da ficha completa"
+              >
+                {copiedPublic ? (
+                  <Check className="w-4 h-4 text-emerald-500" />
+                ) : (
+                  <Share2 className="w-4 h-4 text-muted-foreground" />
+                )}
+              </button>
+            </div>
           </div>
 
           {/* Seção WhatsApp Direct wa.me */}
@@ -160,61 +262,35 @@ export function PublishLandingModal({
                 placeholder="(DDD) 99999-9999 (opcional)"
                 value={phoneNumber}
                 onChange={(e) => setPhoneNumber(e.target.value)}
-                className="flex-1 bg-background border border-border rounded-xl px-3 py-2 text-xs text-foreground focus:ring-2 focus:ring-connect-blue focus:outline-none"
+                className="flex-1 bg-background border border-border rounded-lg px-3 py-2 text-xs text-foreground focus:ring-2 focus:ring-connect-blue focus:outline-none"
               />
               <button
+                type="button"
                 onClick={handleSendWhatsApp}
-                className="bg-[#16A34A] hover:bg-[#15803D] text-white text-xs font-bold px-4 py-2 rounded-xl flex items-center gap-1.5 shadow transition-all hover:scale-105"
+                className="bg-[#16A34A] hover:bg-[#15803D] text-white text-xs font-bold px-4 py-2 rounded-lg flex items-center gap-1.5 shadow transition-all hover:scale-105 shrink-0"
               >
                 <MessageSquare className="w-4 h-4" />
-                Enviar wa.me
+                <span>Enviar wa.me</span>
               </button>
             </div>
           </div>
 
-          {/* Opção de Compartilhar Link (guardada em memória / preservada) */}
-          <div className="space-y-1.5 pt-2 border-t border-border">
-            <div className="flex items-center justify-between">
-              <label className="text-xs font-bold text-foreground">
-                Link do Espelho / Catálogo
-              </label>
-              <span className="text-[10px] text-muted-foreground">Salvo na memória</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <input
-                type="text"
-                readOnly
-                value={publicUrl}
-                className="flex-1 bg-muted/60 border border-border rounded-xl px-3 py-2 text-[11px] font-mono text-muted-foreground select-all focus:outline-none"
-              />
-              <button
-                onClick={handleCopyLink}
-                className="bg-card border border-border hover:bg-muted text-foreground p-2 rounded-xl text-xs font-bold transition-colors"
-                title="Copiar link"
-              >
-                {copied ? (
-                  <Check className="w-4 h-4 text-emerald-500" />
-                ) : (
-                  <Share2 className="w-4 h-4 text-muted-foreground" />
-                )}
-              </button>
-            </div>
-          </div>
-
-          {/* Callout de Ajuda no Estilo Habitus */}
+          {/* Callout de Ajuda */}
           <div className="bg-connect-blue/5 border border-connect-blue/20 rounded-xl p-3 flex items-start gap-2.5 text-[11px] text-muted-foreground">
-            <Info className="w-4 h-4 text-connect-blue flex-shrink-0 mt-0.5" />
+            <Info className="w-4 h-4 text-connect-blue shrink-0 mt-0.5" />
             <p>
-              Ao ativar na Landing Page, as fotos, tabela de andares e preço base são sincronizados instantaneamente no portal público Connect Platz sem recarregar o sistema.
+              Para diferenciar mais de um vídeo do mesmo empreendimento, personalize o campo{" "}
+              <strong>UTM_Content</strong> em <em>Integrações → Meta Pixel &amp; CAPI</em>.
             </p>
           </div>
         </div>
 
         {/* Rodapé Fixo */}
-        <div className="p-4 bg-muted/20 border-t border-border flex items-center justify-end gap-2">
+        <div className="p-4 bg-muted/20 border-t border-border flex items-center justify-end gap-2 shrink-0">
           <button
+            type="button"
             onClick={onClose}
-            className="px-4 py-2 rounded-xl text-xs font-bold text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+            className="px-4 py-2 rounded-lg text-xs font-bold text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
           >
             Fechar
           </button>

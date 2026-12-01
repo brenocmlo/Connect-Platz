@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { Building2, Globe, Plus, ExternalLink } from "lucide-react";
+import { Building2, Globe, ExternalLink } from "lucide-react";
 import { useCrm } from "@/components/crm/CrmContext";
 import { PageHeader } from "@/components/crm/PageHeader";
 import { PropertyStatCards } from "@/components/crm/properties/PropertyStatCards";
@@ -13,9 +13,10 @@ import { PublishLandingModal } from "@/components/crm/properties/PublishLandingM
 import { PropertyMaterialsModal } from "@/components/crm/properties/PropertyMaterialsModal";
 import { NewEmpreendimentoModal } from "@/components/crm/properties/NewEmpreendimentoModal";
 import { NewImovelAvulsoModal } from "@/components/crm/properties/NewImovelAvulsoModal";
+import { EditPropertyModal } from "@/components/crm/properties/EditPropertyModal";
 import { EditPropertyImageModal } from "@/components/crm/properties/EditPropertyImageModal";
 import { DeletePropertyModal } from "@/components/crm/properties/DeletePropertyModal";
-import { canDeletePropertyForRole } from "@/lib/domain/properties/modalityScope";
+import { canDeletePropertyForRole, canEditPropertyForRole } from "@/lib/domain/properties/modalityScope";
 
 export default function EmpreendimentosPage() {
   const { user, setActionMessage } = useCrm();
@@ -23,6 +24,11 @@ export default function EmpreendimentosPage() {
     user?.role === "ADMINISTRADOR" ||
     user?.role === "ADMINISTRADOR_VENDA" ||
     user?.role === "ADMINISTRADOR_ALUGUEL";
+  const isAluguel =
+    user?.role === "ADMINISTRADOR_ALUGUEL" ||
+    user?.role === "FINANCEIRO_ALUGUEL" ||
+    user?.role === "CORRETOR_ALUGUEL";
+
   const [loadError, setLoadError] = useState<string | null>(null);
   const [activeMainTab, setActiveMainTab] = useState<"LISTA" | "CONFIG_SITE">("LISTA");
   const [properties, setProperties] = useState<PropertyCardData[]>([]);
@@ -30,6 +36,7 @@ export default function EmpreendimentosPage() {
 
   // Modais
   const [selectedDetailsProperty, setSelectedDetailsProperty] = useState<PropertyCardData | null>(null);
+  const [editingProperty, setEditingProperty] = useState<PropertyCardData | null>(null);
   const [publishModalProperty, setPublishModalProperty] = useState<PropertyCardData | null>(null);
   const [materialsProperty, setMaterialsProperty] = useState<PropertyCardData | null>(null);
   const [editImageProperty, setEditImageProperty] = useState<PropertyCardData | null>(null);
@@ -37,6 +44,12 @@ export default function EmpreendimentosPage() {
   const [isNewAvulsoModalOpen, setIsNewAvulsoModalOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<{ property: PropertyCardData; permanent: boolean } | null>(null);
   const [deletingProperty, setDeletingProperty] = useState(false);
+
+  const applyUpdatedProperty = (updated: PropertyCardData) => {
+    setProperties((prev) => prev.map((p) => (p.id === updated.id ? { ...p, ...updated } : p)));
+    setSelectedDetailsProperty((prev) => (prev && prev.id === updated.id ? { ...prev, ...updated } : prev));
+    setPublishModalProperty((prev) => (prev && prev.id === updated.id ? { ...prev, ...updated } : prev));
+  };
 
   const notify = (msg: string, ms = 3500) => {
     setActionMessage(msg);
@@ -66,7 +79,6 @@ export default function EmpreendimentosPage() {
     loadProperties();
   }, []);
 
-  // Atualização otimista: aplica, chama a API e desfaz em caso de erro
   const handleToggleLandingPage = async (id: string, current: boolean) => {
     if (!canManage) return notify("Apenas administradores podem alterar a vitrine.");
     const apply = (value: boolean) => {
@@ -117,31 +129,40 @@ export default function EmpreendimentosPage() {
     }
   };
 
-  // Métricas reais do catálogo (Seção 5.6) — sem valores de exemplo
-  const isAluguel =
-    user?.role === "ADMINISTRADOR_ALUGUEL" ||
-    user?.role === "FINANCEIRO_ALUGUEL" ||
-    user?.role === "CORRETOR_ALUGUEL";
-  const empreendimentos = properties.filter((p) => p.tipoCadastro !== "AVULSO");
-  const totalEmpreendimentos = empreendimentos.length;
+  const totalEmpreendimentos = properties.filter((p) => p.tipoCadastro !== "AVULSO").length;
   const totalAtivos = properties.filter((p) => p.exibirNaLandingPage !== false).length;
   const totalConstrutoras = new Set(
     properties.map((p) => (p.construtora || "").trim().toLowerCase()).filter(Boolean)
   ).size;
-  const totalVgv = isAluguel
-    ? properties.reduce((acc, p) => acc + (Number(p.valorDiaria) || 0), 0)
-    : properties.reduce((acc, p) => acc + (Number(p.valorVenda) || 0), 0);
+  const totalVgv = properties.reduce((acc, p) => acc + (Number(p.valorVenda) || 0), 0);
+  const totalParaMorar = properties.filter(
+    (p) => p.modalidade === "LOCACAO_ANUAL" || Boolean(p.valorAluguel)
+  ).length;
+  const totalTemporada = properties.filter(
+    (p) =>
+      p.modalidade === "VERANEIO_TEMPORADA" ||
+      p.modalidade === "VERANEIO" ||
+      p.modalidade === "AMBOS" ||
+      Boolean(p.valorDiaria)
+  ).length;
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto animate-fadeIn">
-      {/* 1. Header do Catálogo com botão tint Ver Site e CTA (Seção 5.6) */}
+      {/* 1. Header do Catálogo adaptado à vertical */}
       <PageHeader
-        title="Empreendimentos & Catálogo"
-        subtitle="Gerencie lançamentos, condomínios, materiais de vendas e presença na vitrine pública."
-        actionLabel={canManage ? "Novo Empreendimento" : undefined}
-        onActionClick={canManage ? () => setIsNewEmpModalOpen(true) : undefined}
+        title={isAluguel ? "Imóveis de Locação & Temporada" : "Empreendimentos & Catálogo"}
+        subtitle={
+          isAluguel
+            ? "Gerencie casas e apartamentos para morar, imóveis de temporada e presença na vitrine pública."
+            : "Gerencie lançamentos, condomínios, materiais de vendas e presença na vitrine pública."
+        }
+        actionLabel={canManage ? (isAluguel ? "Novo Imóvel" : "Novo Empreendimento") : undefined}
+        onActionClick={
+          canManage
+            ? () => (isAluguel ? setIsNewAvulsoModalOpen(true) : setIsNewEmpModalOpen(true))
+            : undefined
+        }
       >
-        {/* Botão tint 🌐 Ver meu Site (Seção 5.6) */}
         <a
           href="/"
           target="_blank"
@@ -154,7 +175,7 @@ export default function EmpreendimentosPage() {
         </a>
       </PageHeader>
 
-      {/* 2. Tabs Superiores no Estilo Habitus (Seção 5.6) */}
+      {/* 2. Tabs Superiores */}
       <div className="flex items-center justify-between border-b border-border/70 pb-3">
         <div className="bg-muted/70 p-1 rounded-xl flex items-center gap-1 border border-border/50 w-full sm:w-auto max-w-full overflow-x-auto no-scrollbar">
           <button
@@ -167,21 +188,21 @@ export default function EmpreendimentosPage() {
             }`}
           >
             <Building2 className="w-4 h-4 text-connect-blue" />
-            <span>Lista de Empreendimentos</span>
+            <span>{isAluguel ? "Catálogo de Imóveis" : "Lista de Empreendimentos"}</span>
           </button>
           {canManage && (
-          <button
-            type="button"
-            onClick={() => setActiveMainTab("CONFIG_SITE")}
-            className={`px-4 py-2 rounded-lg text-xs font-bold flex items-center gap-2 whitespace-nowrap shrink-0 transition-all ${
-              activeMainTab === "CONFIG_SITE"
-                ? "bg-card text-foreground shadow-sm border border-border/60"
-                : "text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            <Globe className="w-4 h-4 text-emerald-500" />
-            <span>Configurações Site</span>
-          </button>
+            <button
+              type="button"
+              onClick={() => setActiveMainTab("CONFIG_SITE")}
+              className={`px-4 py-2 rounded-lg text-xs font-bold flex items-center gap-2 whitespace-nowrap shrink-0 transition-all ${
+                activeMainTab === "CONFIG_SITE"
+                  ? "bg-card text-foreground shadow-sm border border-border/60"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              <Globe className="w-4 h-4 text-emerald-500" />
+              <span>Configurações Site</span>
+            </button>
           )}
         </div>
 
@@ -191,20 +212,23 @@ export default function EmpreendimentosPage() {
         </div>
       </div>
 
-      {/* 3. StatCards de Resumo (Seção 5.6) */}
+      {/* 3. StatCards de Resumo */}
       <PropertyStatCards
         totalEmpreendimentos={totalEmpreendimentos}
         totalAtivos={totalAtivos}
         totalConstrutoras={totalConstrutoras}
         totalVgv={totalVgv}
         isAluguel={isAluguel}
+        totalImoveis={properties.length}
+        totalParaMorar={totalParaMorar}
+        totalTemporada={totalTemporada}
       />
 
       {/* 4. Conteúdo da Aba Ativa */}
       {loading ? (
         <div className="text-center py-16 text-muted-foreground text-xs">
           <div className="animate-spin rounded-full h-8 w-8 border-t-2 border-connect-blue mx-auto mb-3" />
-          Carregando catálogo de empreendimentos...
+          Carregando catálogo de imóveis...
         </div>
       ) : loadError ? (
         <div className="flex flex-col items-center gap-3 rounded-xl border border-red-500/30 bg-red-500/5 py-12 text-center text-xs">
@@ -221,9 +245,10 @@ export default function EmpreendimentosPage() {
         <PropertyListSection
           properties={properties}
           onOpenDetails={(prop) => setSelectedDetailsProperty(prop)}
+          onOpenEdit={canManage ? (prop) => setEditingProperty(prop) : undefined}
           onOpenPublishModal={(prop) => setPublishModalProperty(prop)}
           onOpenMaterials={(prop) => setMaterialsProperty(prop)}
-          onOpenEditImage={(prop) => setEditImageProperty(prop)}
+          onOpenEditImage={canManage ? (prop) => setEditImageProperty(prop) : undefined}
           onOpenNewEmpModal={canManage ? () => setIsNewEmpModalOpen(true) : undefined}
           onOpenNewAvulsoModal={canManage ? () => setIsNewAvulsoModalOpen(true) : undefined}
           onToggleLandingPage={handleToggleLandingPage}
@@ -253,7 +278,16 @@ export default function EmpreendimentosPage() {
         onClose={() => setIsNewAvulsoModalOpen(false)}
         onSuccess={() => {
           loadProperties();
-          notify("Imóvel avulso cadastrado com sucesso!", 4000);
+          notify("Imóvel cadastrado com sucesso!", 4000);
+        }}
+      />
+
+      <EditPropertyModal
+        property={editingProperty}
+        onClose={() => setEditingProperty(null)}
+        onSuccess={(updated) => {
+          applyUpdatedProperty(updated);
+          notify("Imóvel atualizado com sucesso!", 4000);
         }}
       />
 
@@ -262,9 +296,7 @@ export default function EmpreendimentosPage() {
         onClose={() => setEditImageProperty(null)}
         property={editImageProperty}
         onSuccess={(updated) => {
-          setProperties((prev) =>
-            prev.map((p) => (p.id === updated.id ? updated : p))
-          );
+          applyUpdatedProperty(updated);
           notify("Foto de capa do imóvel atualizada com sucesso!");
         }}
       />
@@ -273,6 +305,11 @@ export default function EmpreendimentosPage() {
         property={selectedDetailsProperty}
         onClose={() => setSelectedDetailsProperty(null)}
         onOpenMaterials={(prop) => setMaterialsProperty(prop)}
+        onRequestEdit={
+          selectedDetailsProperty && canEditPropertyForRole(selectedDetailsProperty.modalidade, user?.role)
+            ? (prop) => setEditingProperty(prop)
+            : undefined
+        }
         onRequestDelete={
           selectedDetailsProperty && canDeletePropertyForRole(selectedDetailsProperty.modalidade, user?.role)
             ? (prop) => requestDeleteProperty(prop.id, false)

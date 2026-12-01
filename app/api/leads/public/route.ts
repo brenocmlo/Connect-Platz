@@ -5,6 +5,8 @@ import { LeadSource } from "@prisma/client";
 import { z } from "zod";
 import { getOrganizationTrackingSettings } from "@/lib/tracking/tracking-settings";
 import { MetaCapiService } from "@/lib/services/meta-capi";
+import { resolvePublicOrganizationId } from "@/app/api/properties/propertyPayload";
+import { resolvePublicLeadSource } from "@/lib/tracking/captureLinks";
 
 const PublicLeadSchema = z.object({
   nome: z.string().min(2, "Nome é obrigatório"),
@@ -28,18 +30,21 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const data = PublicLeadSchema.parse(body);
 
-    const org = await prisma.organization.findFirst({
-      where: { slug: "connect-platz" },
-      include: {
-        funnels: {
-          where: { isActive: true },
+    const orgId = await resolvePublicOrganizationId();
+    const org = orgId
+      ? await prisma.organization.findUnique({
+          where: { id: orgId },
           include: {
-            stages: { orderBy: { posicao: "asc" }, take: 1 },
+            funnels: {
+              where: { isActive: true },
+              include: {
+                stages: { orderBy: { posicao: "asc" }, take: 1 },
+              },
+              orderBy: { isDefault: "desc" },
+            },
           },
-          orderBy: { isDefault: "desc" },
-        },
-      },
-    });
+        })
+      : null;
 
     if (!org || !org.funnels[0] || !org.funnels[0].stages[0]) {
       return NextResponse.json(
@@ -82,6 +87,18 @@ export async function POST(req: NextRequest) {
     const resolvedModality: "VENDA" | "ALUGUEL" =
       funnel.modalidade === "ALUGUEL" ? "ALUGUEL" : targetModality;
 
+    const detectedSourceKey = resolvePublicLeadSource({
+      utmSource: data.utmSource,
+      utmMedium: data.utmMedium,
+      fbc: data.fbc,
+    });
+    const detectedSource = LeadSource[detectedSourceKey];
+    const resolvedAdName = resolvedPropertyNome
+      ? data.utmContent
+        ? `${resolvedPropertyNome} • ${data.utmContent}`
+        : `Interesse: ${resolvedPropertyNome}`
+      : data.utmContent || "Portal Connect Platz Oficial";
+
     // Ingestão com Roleta Round-Robin e deduplicação
     const result = await container.ingestLeadUseCase.execute({
       organizationId: org.id,
@@ -94,13 +111,11 @@ export async function POST(req: NextRequest) {
       nome: data.nome,
       telefone: data.telefone,
       email: data.email,
-      source: LeadSource.CATALOGO_SITE,
+      source: detectedSource,
       campaignName: data.utmCampaign || (resolvedPropertyNome ? `Interesse: ${resolvedPropertyNome}` : "Formulário Landing Page"),
-      adName: resolvedPropertyNome
-        ? `Interesse: ${resolvedPropertyNome}`
-        : data.utmContent || "Portal Connect Platz Oficial",
-      utmSource: data.utmSource || "site_direto",
-      utmMedium: data.utmMedium || "landing_page",
+      adName: resolvedAdName,
+      utmSource: data.utmSource || (detectedSource === LeadSource.META_ADS ? "instagram" : "site_direto"),
+      utmMedium: data.utmMedium || (detectedSource === LeadSource.META_ADS ? "impulsionar" : "landing_page"),
       utmCampaign: data.utmCampaign,
       utmContent: data.utmContent,
       utmTerm: data.utmTerm,
@@ -144,7 +159,7 @@ export async function POST(req: NextRequest) {
           fbc: data.fbc,
         },
         customData: {
-          contentName: data.propertyNome || "Interesse no Catálogo",
+          contentName: resolvedPropertyNome || data.propertyNome || "Interesse no Catálogo",
           contentCategory: "Imóvel",
         },
       }).catch((err) => {

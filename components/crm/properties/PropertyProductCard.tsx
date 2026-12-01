@@ -16,7 +16,12 @@ import {
   Trash2,
 } from "lucide-react";
 import { PropertyMenu } from "./PropertyMenu";
-import { formatCardPriceLabel, getModalityBadgeMeta, getStageBadgeClass } from "./propertyFicha";
+import {
+  getCardPriceAndSecondary,
+  getPropertyBadges,
+  getPropertyOriginEyebrow,
+  getPropertyTypeChipLabel,
+} from "./propertyFicha";
 
 export interface PropertyCardData {
   id: string;
@@ -29,8 +34,16 @@ export interface PropertyCardData {
   valorDiaria?: number | null;
   taxaLimpeza?: number | null;
   valorAluguel?: number | null;
+  valorCondominio?: number | null;
+  valorIptu?: number | null;
   valorRepasse?: number | null;
+  entradaRepasse?: number | null;
+  parcelasRepasse?: number | null;
+  valorParcelaRepasse?: number | null;
   saldoDevedor?: number | null;
+  parcelaMensal?: number | null;
+  titularOriginario?: string | null;
+  clausulaRepasse?: string | null;
   endereco?: string | null;
   bairro?: string | null;
   cidade?: string | null;
@@ -59,6 +72,7 @@ export interface PropertyCardData {
 interface PropertyProductCardProps {
   property: PropertyCardData;
   onOpenDetails: (prop: PropertyCardData) => void;
+  onOpenEdit?: (prop: PropertyCardData) => void;
   onOpenPublishModal: (prop: PropertyCardData) => void;
   onOpenMaterials?: (prop: PropertyCardData) => void;
   onOpenEditImage?: (prop: PropertyCardData) => void;
@@ -67,40 +81,38 @@ interface PropertyProductCardProps {
   onPermanentDelete?: (id: string) => Promise<void> | void;
 }
 
+const hasNum = (v: unknown) => v !== null && v !== undefined && v !== "";
+
 export function PropertyProductCard({
   property,
   onOpenDetails,
+  onOpenEdit,
   onOpenPublishModal,
   onOpenMaterials,
   onOpenEditImage,
   onDelete,
   onPermanentDelete,
 }: PropertyProductCardProps) {
-  const isEmpreendimento = property.tipoCadastro !== "AVULSO";
   const isNaLanding = property.exibirNaLandingPage !== false;
   const coverPhoto = property.fotos && property.fotos.length > 0 && property.fotos[0] ? property.fotos[0] : null;
-  const priceLabel = formatCardPriceLabel(property);
-  const rendaIdeal = property.valorVenda
-    ? `R$ ${Math.round(property.valorVenda * 0.01).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}/mês`
-    : "R$ 4.500,00/mês";
-
-  const construtora = property.construtora || "Platz Incorporadora";
+  const pricing = getCardPriceAndSecondary(property);
+  const badges = getPropertyBadges(property);
+  const originEyebrow = getPropertyOriginEyebrow(property);
+  const typeChip = getPropertyTypeChipLabel(property);
   const refCode = property.codigoRef || `REF-${property.id.slice(0, 6).toUpperCase()}`;
-  const isTemporada = property.modalidade === "VERANEIO_TEMPORADA" || property.modalidade === "VERANEIO";
-  const estagio = isTemporada
-    ? property.estagioObra || "Temporada"
-    : property.estagioObra || (isEmpreendimento ? "Lançamento" : "Pronto para Morar");
-  const modalityBadge = getModalityBadgeMeta(property.modalidade);
   const canDeleteCard = Boolean(onDelete || onPermanentDelete);
+  const locationText = [property.bairro, property.cidade].filter(Boolean).join(", ") || "Localização a informar";
 
   const whatsappUrl = `https://wa.me/?text=${encodeURIComponent(
-    `Olá! Ficha do empreendimento "${property.nome}" (${priceLabel}) em ${property.bairro || ""}, ${property.cidade || ""}.`
+    `Olá! Ficha do imóvel "${property.nome}" (${pricing.primaryValue}) em ${locationText}.`
   )}`;
+
+  const c = property.caracteristicas || {};
 
   return (
     <div className="relative bg-card border border-border rounded-xl shadow-sm hover:shadow-md hover:border-connect-blue/40 transition-all duration-300 flex flex-col justify-between group">
       <div>
-        {/* 1. Imagem de capa ~16:9 — overflow-hidden isolado na mídia para não cortar o dropdown de ações */}
+        {/* 1. Imagem de capa ~16:9 */}
         <div className="relative aspect-[16/9] w-full">
           <div className="absolute inset-0 overflow-hidden rounded-t-xl bg-gradient-to-br from-connect-blue/10 via-muted to-muted/80">
             {coverPhoto ? (
@@ -123,21 +135,21 @@ export function PropertyProductCard({
             <div className="absolute bottom-2.5 left-3 right-3 flex items-center justify-between text-white text-xs font-medium pointer-events-none">
               <span className="flex items-center gap-1 drop-shadow-md truncate">
                 <MapPin className="w-3.5 h-3.5 text-platz-gold shrink-0" />
-                <span className="truncate">
-                  {property.bairro || "Centro"}, {property.cidade || "Fortaleza"}
-                </span>
+                <span className="truncate">{locationText}</span>
               </span>
               <span className="text-[11px] font-mono text-white/90 drop-shadow shrink-0 ml-2">{refCode}</span>
             </div>
           </div>
 
-          {/* Botão '⋮' e edição de imagem fora do overflow-hidden para o menu nunca ser recortado */}
+          {/* Botão '⋮' e edição de imagem fora do overflow-hidden */}
           <div className="absolute top-2.5 left-2.5 z-30 flex items-center gap-1.5">
             <PropertyMenu
               propertyId={property.id}
               propertyName={property.nome}
+              propertySlug={property.slug}
               isNaLanding={isNaLanding}
               onOpenDetails={() => onOpenDetails(property)}
+              onOpenEdit={onOpenEdit ? () => onOpenEdit(property) : undefined}
               onOpenPublishModal={() => onOpenPublishModal(property)}
               onOpenMaterials={onOpenMaterials ? () => onOpenMaterials(property) : undefined}
               onOpenEditImage={onOpenEditImage ? () => onOpenEditImage(property) : undefined}
@@ -161,21 +173,17 @@ export function PropertyProductCard({
             )}
           </div>
 
-          {/* Pílulas de status no canto superior direito */}
+          {/* Pílulas de status no canto superior direito (sem duplicação) */}
           <div className="absolute top-2.5 right-2.5 z-10 flex flex-col items-end gap-1.5 pointer-events-none">
-            <div className="flex items-center gap-1.5">
-              <span
-                className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full shadow border ${getStageBadgeClass(
-                  estagio
-                )}`}
-              >
-                {estagio}
-              </span>
-              <span
-                className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full shadow ${modalityBadge.className}`}
-              >
-                {modalityBadge.label}
-              </span>
+            <div className="flex items-center gap-1.5 flex-wrap justify-end">
+              {badges.map((badge) => (
+                <span
+                  key={badge.label}
+                  className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full shadow ${badge.className}`}
+                >
+                  {badge.label}
+                </span>
+              ))}
             </div>
 
             <span
@@ -195,10 +203,8 @@ export function PropertyProductCard({
         <div className="p-4 space-y-3">
           <div>
             <div className="flex items-center justify-between text-[11px] text-muted-foreground mb-0.5">
-              <span className="font-semibold uppercase tracking-wider truncate max-w-[170px]">{construtora}</span>
-              <span className="bg-muted px-2 py-0.5 rounded-full text-[10px] font-bold">
-                {isEmpreendimento ? "Empreendimento" : "Imóvel Avulso"}
-              </span>
+              <span className="font-semibold uppercase tracking-wider truncate max-w-[170px]">{originEyebrow}</span>
+              <span className="bg-muted px-2 py-0.5 rounded-full text-[10px] font-bold">{typeChip}</span>
             </div>
             <h3
               onClick={() => onOpenDetails(property)}
@@ -209,14 +215,18 @@ export function PropertyProductCard({
             </h3>
           </div>
 
-          <div className="bg-muted/30 border border-border/60 rounded-xl p-2.5 flex items-center justify-between">
-            <div>
-              <span className="text-[10px] text-muted-foreground uppercase font-semibold block">Valor</span>
-              <span className="text-base font-black text-connect-blue">{priceLabel}</span>
+          <div className="bg-muted/30 border border-border/60 rounded-xl p-2.5 flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <span className="text-[10px] text-muted-foreground uppercase font-semibold block">
+                {pricing.primaryLabel}
+              </span>
+              <span className="text-base font-black text-connect-blue truncate block">{pricing.primaryValue}</span>
             </div>
-            <div className="text-right">
-              <span className="text-[10px] text-muted-foreground uppercase font-semibold block">Renda Ideal</span>
-              <span className="text-xs font-bold text-foreground">{rendaIdeal}</span>
+            <div className="text-right shrink-0">
+              <span className="text-[10px] text-muted-foreground uppercase font-semibold block">
+                {pricing.secondaryLabel}
+              </span>
+              <span className="text-xs font-bold text-foreground">{pricing.secondaryValue}</span>
             </div>
           </div>
 
@@ -224,25 +234,25 @@ export function PropertyProductCard({
             <div>
               <Maximize className="w-3.5 h-3.5 mx-auto mb-0.5 text-connect-blue" />
               <span className="font-semibold text-foreground text-[11px]">
-                {property.caracteristicas?.area_m2 || 95} m²
+                {hasNum(c.area_m2) ? `${c.area_m2} m²` : "— m²"}
               </span>
             </div>
             <div>
               <Bed className="w-3.5 h-3.5 mx-auto mb-0.5 text-connect-blue" />
               <span className="font-semibold text-foreground text-[11px]">
-                {property.caracteristicas?.quartos || 3} Qts
+                {hasNum(c.quartos) ? `${c.quartos} Qts` : "— Qts"}
               </span>
             </div>
             <div>
               <Bath className="w-3.5 h-3.5 mx-auto mb-0.5 text-connect-blue" />
               <span className="font-semibold text-foreground text-[11px]">
-                {property.caracteristicas?.suites || 2} Stes
+                {hasNum(c.suites) ? `${c.suites} Stes` : "— Stes"}
               </span>
             </div>
             <div>
               <Car className="w-3.5 h-3.5 mx-auto mb-0.5 text-connect-blue" />
               <span className="font-semibold text-foreground text-[11px]">
-                {property.caracteristicas?.vagas || 2} Vgs
+                {hasNum(c.vagas) ? `${c.vagas} Vgs` : "— Vgs"}
               </span>
             </div>
           </div>

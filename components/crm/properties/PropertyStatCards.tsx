@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { Building2, CheckCircle2, Briefcase, DollarSign } from "lucide-react";
+import { Building2, CheckCircle2, Briefcase, DollarSign, Home, Palmtree } from "lucide-react";
 import { StatCard } from "@/components/crm/primitives/StatCard";
 
 interface PropertyStatCardsProps {
@@ -10,6 +10,9 @@ interface PropertyStatCardsProps {
   totalConstrutoras: number;
   totalVgv: number;
   isAluguel?: boolean;
+  totalImoveis?: number;
+  totalParaMorar?: number;
+  totalTemporada?: number;
 }
 
 export function PropertyStatCards({
@@ -18,10 +21,50 @@ export function PropertyStatCards({
   totalConstrutoras,
   totalVgv,
   isAluguel,
+  totalImoveis = 0,
+  totalParaMorar = 0,
+  totalTemporada = 0,
 }: PropertyStatCardsProps) {
+  if (isAluguel) {
+    return (
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <StatCard
+          label="TOTAL DE IMÓVEIS"
+          value={totalImoveis}
+          icon={Building2}
+          iconColor="text-connect-blue bg-connect-blue/10"
+          legend="Casas, aptos e condomínios"
+        />
+
+        <StatCard
+          label="ATIVOS NA VITRINE"
+          value={totalAtivos}
+          icon={CheckCircle2}
+          iconColor="text-emerald-500 bg-emerald-500/10"
+          legend="Publicados no portal público"
+        />
+
+        <StatCard
+          label="PARA MORAR (ANUAL)"
+          value={totalParaMorar}
+          icon={Home}
+          iconColor="text-emerald-600 bg-emerald-500/10"
+          legend="Locação residencial/comercial"
+        />
+
+        <StatCard
+          label="TEMPORADA (DIÁRIA)"
+          value={totalTemporada}
+          icon={Palmtree}
+          iconColor="text-amber-500 bg-amber-500/10"
+          legend="Casas e flats de veraneio"
+        />
+      </div>
+    );
+  }
+
   return (
     <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-      {/* 1. Total de Empreendimentos */}
       <StatCard
         label="TOTAL DE EMPREENDIMENTOS"
         value={totalEmpreendimentos}
@@ -30,7 +73,6 @@ export function PropertyStatCards({
         legend="Cadastrados no catálogo"
       />
 
-      {/* 2. Empreendimentos Ativos */}
       <StatCard
         label="EMPREENDIMENTOS ATIVOS"
         value={totalAtivos}
@@ -39,7 +81,6 @@ export function PropertyStatCards({
         legend="Publicados na vitrine pública"
       />
 
-      {/* 3. Construtoras Cadastradas */}
       <StatCard
         label="CONSTRUTORAS PARCEIRAS"
         value={totalConstrutoras}
@@ -48,19 +89,14 @@ export function PropertyStatCards({
         legend="Construtoras distintas no catálogo"
       />
 
-      {/* 4. VGV Total ou Diárias */}
       <StatCard
-        label={isAluguel ? "DIÁRIAS DO CATÁLOGO" : "VGV TOTAL DO CATÁLOGO"}
+        label="VGV TOTAL DO CATÁLOGO"
         value={totalVgv}
         isCurrency={true}
         prefix="R$ "
         icon={DollarSign}
         iconColor="text-connect-blue bg-connect-blue/10"
-        legend={
-          isAluguel
-            ? "Soma das diárias de temporada cadastradas"
-            : "Soma dos valores de venda cadastrados"
-        }
+        legend="Soma dos valores de venda cadastrados"
       />
     </div>
   );

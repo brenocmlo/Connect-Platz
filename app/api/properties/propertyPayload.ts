@@ -128,7 +128,13 @@ export function parsePropertyBody(body: any, partial: boolean): ParsedProperty {
   if (take("diferenciais")) data.diferenciais = toStringArray(body?.diferenciais, 40, 80);
 
   if (!partial) {
-    data.estagioObra = data.estagioObra || (data.tipoCadastro === "AVULSO" ? "Pronto para Morar" : "Lançamento");
+    if (data.modalidade === PropertyModality.VERANEIO_TEMPORADA) {
+      data.estagioObra = data.estagioObra || null;
+    } else if (data.modalidade === PropertyModality.LOCACAO_ANUAL) {
+      data.estagioObra = data.estagioObra || "Pronto para Morar";
+    } else {
+      data.estagioObra = data.estagioObra || (data.tipoCadastro === "AVULSO" ? "Pronto para Morar" : "Lançamento");
+    }
   }
   return { data, errors };
 }
@@ -199,6 +205,28 @@ export function generateSlug(text: string): string {
 /** Campos resumidos para a trilha de auditoria. */
 export function auditSnapshot(p: Record<string, any> | null | undefined) {
   if (!p) return null;
-  const pick = ["nome", "tipoCadastro", "modalidade", "estagioObra", "valorVenda", "valorDiaria", "cep", "endereco", "bairro", "cidade", "construtora", "exibirNaLandingPage", "isActive", "latitude", "longitude"];
+  const pick = [
+    "nome",
+    "tipoCadastro",
+    "modalidade",
+    "estagioObra",
+    "valorVenda",
+    "valorDiaria",
+    "taxaLimpeza",
+    "valorAluguel",
+    "valorCondominio",
+    "valorIptu",
+    "valorRepasse",
+    "saldoDevedor",
+    "cep",
+    "endereco",
+    "bairro",
+    "cidade",
+    "construtora",
+    "exibirNaLandingPage",
+    "isActive",
+    "latitude",
+    "longitude",
+  ];
   return Object.fromEntries(pick.filter((k) => k in p).map((k) => [k, p[k] != null ? String(p[k]) : null]));
 }
