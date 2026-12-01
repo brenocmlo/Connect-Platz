@@ -18,7 +18,7 @@ export interface ModalityOptionMeta {
 
 const MODALITY_META: Record<PropertyModalidadeOption, ModalityOptionMeta> = {
   VENDA: { value: "VENDA", label: "🏢 Venda Tradicional", shortLabel: "🏢 Venda" },
-  LOCACAO_ANUAL: { value: "LOCACAO_ANUAL", label: "🔑 Locação Comum", shortLabel: "🔑 Locação Comum" },
+  LOCACAO_ANUAL: { value: "LOCACAO_ANUAL", label: "🏠 Para Morar (Locação Anual)", shortLabel: "🏠 Para Morar" },
   VERANEIO_TEMPORADA: { value: "VERANEIO_TEMPORADA", label: "🏖️ Temporada / Veraneio", shortLabel: "🏖️ Temporada" },
   REPASSE: { value: "REPASSE", label: "🔄 Repasse de Imóvel", shortLabel: "🔄 Repasse" },
   AMBOS: { value: "AMBOS", label: "✨ Ambos (Venda & Temporada)", shortLabel: "✨ Ambos" },
@@ -132,10 +132,59 @@ export function canDeletePropertyForRole(
 export function getModalityScopeErrorMessage(role?: string | null): string {
   const group = resolveRoleModalityGroup(role);
   if (group === "ALUGUEL") {
-    return "Seu perfil permite cadastrar apenas imóveis de temporada ou locação.";
+    return "Seu perfil permite cadastrar apenas imóveis para morar (locação) ou temporada.";
   }
   if (group === "VENDA") {
     return "Seu perfil permite cadastrar apenas imóveis de venda ou repasse.";
   }
   return "Modalidade não permitida.";
+}
+
+const VENDA_ONLY_FIELDS = [
+  "valorVenda",
+  "valorRepasse",
+  "entradaRepasse",
+  "parcelasRepasse",
+  "valorParcelaRepasse",
+  "saldoDevedor",
+  "parcelaMensal",
+  "titularOriginario",
+  "clausulaRepasse",
+  "estagioObra",
+];
+
+const ALUGUEL_ONLY_FIELDS = [
+  "valorDiaria",
+  "taxaLimpeza",
+  "valorAluguel",
+  "valorCondominio",
+  "valorIptu",
+];
+
+/**
+ * Valida troca de modalidade no PATCH e preserva os campos da outra vertical
+ * quando um administrador setorial edita um imóvel compartilhado (AMBOS).
+ */
+export function sanitizePropertyPatchForRole(
+  currentModalidade: string | null | undefined,
+  role: string | null | undefined,
+  data: Record<string, any>
+): string | null {
+  const group = resolveRoleModalityGroup(role);
+  if (currentModalidade === "AMBOS" && group !== "AMBOS") {
+    if ("modalidade" in data && data.modalidade !== "AMBOS") {
+      return "Apenas o Administrador Geral pode alterar a modalidade de um imóvel compartilhado (Venda & Temporada).";
+    }
+    const forbidden = group === "VENDA" ? ALUGUEL_ONLY_FIELDS : VENDA_ONLY_FIELDS;
+    for (const key of forbidden) delete data[key];
+    return null;
+  }
+  if (
+    "modalidade" in data &&
+    data.modalidade !== currentModalidade &&
+    !isModalidadeAllowedForRole(data.modalidade, role, true)
+  ) {
+    return getModalityScopeErrorMessage(role);
+  }
+  return null;
 }

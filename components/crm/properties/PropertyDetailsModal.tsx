@@ -19,6 +19,7 @@ import {
   Globe,
   ImageOff,
   Trash2,
+  Pencil,
 } from "lucide-react";
 import { PropertyCardData } from "./PropertyProductCard";
 import { PropertyModalShell } from "./PropertyModalShell";
@@ -28,6 +29,7 @@ import {
   copyText,
   formatPropertyAddress,
   formatPropertyPrice,
+  getPropertyBadges,
   propertyNavigation,
   propertyPublicUrl,
   propertySpecs,
@@ -37,6 +39,7 @@ interface PropertyDetailsModalProps {
   property: PropertyCardData | null;
   onClose: () => void;
   onOpenMaterials?: (property: PropertyCardData) => void;
+  onRequestEdit?: (property: PropertyCardData) => void;
   onRequestDelete?: (property: PropertyCardData) => void;
 }
 
@@ -46,6 +49,7 @@ export function PropertyDetailsModal({
   property,
   onClose,
   onOpenMaterials,
+  onRequestEdit,
   onRequestDelete,
 }: PropertyDetailsModalProps) {
   const [copied, setCopied] = useState<"ok" | "erro" | null>(null);
@@ -53,6 +57,7 @@ export function PropertyDetailsModal({
   const p = property;
   const specs = p ? propertySpecs(p) : [];
   const address = p ? formatPropertyAddress(p) : "";
+  const badges = p ? getPropertyBadges(p) : [];
   const nav = p ? propertyNavigation(p) : { hasAny: false, wazeUrl: null, googleMapsUrl: null };
   const pois = resolveNeighborhoodPois({
     bairro: p?.bairro,
@@ -60,6 +65,17 @@ export function PropertyDetailsModal({
     customPois: (p?.caracteristicas as any)?.pontosDeInteresse,
   });
   const hasCoords = p?.latitude != null && p?.longitude != null;
+  const showEspelhoVendas =
+    p &&
+    p.tipoCadastro !== "AVULSO" &&
+    (!p.modalidade || p.modalidade === "VENDA" || p.modalidade === "REPASSE" || p.modalidade === "AMBOS");
+
+  const encargosLocacao = p
+    ? [
+        Number(p.valorCondominio) > 0 ? `Condomínio: R$ ${Number(p.valorCondominio).toLocaleString("pt-BR")}` : null,
+        Number(p.valorIptu) > 0 ? `IPTU: R$ ${Number(p.valorIptu).toLocaleString("pt-BR")}` : null,
+      ].filter(Boolean)
+    : [];
 
   const handleCopyFicha = async () => {
     if (!p) return;
@@ -78,30 +94,17 @@ export function PropertyDetailsModal({
     <PropertyModalShell open={Boolean(p)} onClose={onClose} maxWidth="max-w-3xl" ariaLabel={p ? `Ficha de ${p.nome}` : "Ficha do imóvel"}>
       {p && (
         <div className="space-y-5">
-          {/* 1. Cabeçalho com construtora e badges */}
+          {/* 1. Cabeçalho com construtora e badges deduplicados */}
           <div className="space-y-1.5 border-b border-border pb-4 pr-10">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded-full bg-connect-blue px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">
-                {p.modalidade === "REPASSE"
-                  ? "🔄 Repasse"
-                  : p.modalidade === "LOCACAO_ANUAL"
-                  ? "🔑 Locação Comum"
-                  : p.modalidade === "VERANEIO_TEMPORADA"
-                  ? "🏖️ Temporada"
-                  : p.modalidade === "AMBOS"
-                  ? "Venda e Temporada"
-                  : "🏢 Venda"}
-              </span>
-              {p.modalidade !== "VERANEIO_TEMPORADA" && p.estagioObra && (
-                <span className="rounded-full border border-platz-gold/40 bg-platz-gold/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-platz-gold">
-                  {p.estagioObra}
+              {badges.map((badge) => (
+                <span
+                  key={badge.label}
+                  className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider shadow-xs ${badge.className}`}
+                >
+                  {badge.label}
                 </span>
-              )}
-              {p.modalidade === "VERANEIO_TEMPORADA" && (
-                <span className="rounded-full border border-amber-500/30 bg-amber-500/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">
-                  🏖️ Disponível para Temporada
-                </span>
-              )}
+              ))}
               {p.construtora && (
                 <span className="flex items-center gap-1 text-xs font-semibold text-muted-foreground">
                   <Building2 className="h-3.5 w-3.5 text-connect-blue" />
@@ -133,9 +136,14 @@ export function PropertyDetailsModal({
               <div>
                 <span className="block text-[10px] font-bold uppercase tracking-wider text-white/80">Valor Comercial</span>
                 <p className="text-2xl font-black text-white sm:text-3xl">{formatPropertyPrice(p)}</p>
-                {p.modalidade === "VERANEIO_TEMPORADA" && p.taxaLimpeza && (
+                {(p.modalidade === "VERANEIO_TEMPORADA" || p.modalidade === "VERANEIO") && Number(p.taxaLimpeza) > 0 && (
                   <span className="block text-xs font-semibold text-white/90 drop-shadow">
                     + Taxa de Limpeza: R$ {Number(p.taxaLimpeza).toLocaleString("pt-BR")} (por estadia)
+                  </span>
+                )}
+                {p.modalidade === "LOCACAO_ANUAL" && encargosLocacao.length > 0 && (
+                  <span className="block text-xs font-semibold text-white/90 drop-shadow">
+                    + {encargosLocacao.join(" · ")}
                   </span>
                 )}
               </div>
@@ -238,6 +246,19 @@ export function PropertyDetailsModal({
                 {copied === "ok" ? <Check className="h-4 w-4 text-emerald-500" /> : <Share2 className="h-4 w-4 text-connect-blue" />}
                 <span>{copied === "ok" ? "Ficha copiada!" : copied === "erro" ? "Não foi possível copiar" : "Copiar Ficha"}</span>
               </button>
+              {onRequestEdit && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onRequestEdit(p);
+                  }}
+                  className="flex items-center justify-center gap-1.5 rounded-lg border border-connect-blue/30 bg-connect-blue/10 px-3.5 py-2.5 text-xs font-bold text-connect-blue transition-colors hover:bg-connect-blue hover:text-white"
+                >
+                  <Pencil className="h-4 w-4" />
+                  <span>Editar</span>
+                </button>
+              )}
               {onRequestDelete && (
                 <button
                   type="button"
@@ -254,7 +275,7 @@ export function PropertyDetailsModal({
             </div>
 
             <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
-              {p.tipoCadastro !== "AVULSO" && (
+              {showEspelhoVendas && (
                 <a
                   href={`/espelho/${p.slug || p.id}`}
                   target="_blank"

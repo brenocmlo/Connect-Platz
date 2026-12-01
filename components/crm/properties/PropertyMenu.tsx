@@ -11,13 +11,22 @@ import {
   Check,
   FileText,
   Image as ImageIcon,
+  Pencil,
+  Sparkles,
 } from "lucide-react";
+import {
+  buildPropertyCaptureUrl,
+  buildPropertyPublicPageUrl,
+} from "@/lib/tracking/captureLinks";
+import { copyText } from "./propertyFicha";
 
 interface PropertyMenuProps {
   propertyId: string;
   propertyName: string;
+  propertySlug?: string;
   isNaLanding: boolean;
   onOpenDetails: () => void;
+  onOpenEdit?: () => void;
   onOpenPublishModal: () => void;
   onOpenMaterials?: () => void;
   onOpenEditImage?: () => void;
@@ -28,8 +37,10 @@ interface PropertyMenuProps {
 export function PropertyMenu({
   propertyId,
   propertyName,
+  propertySlug,
   isNaLanding,
   onOpenDetails,
+  onOpenEdit,
   onOpenPublishModal,
   onOpenMaterials,
   onOpenEditImage,
@@ -37,7 +48,8 @@ export function PropertyMenu({
   onPermanentDelete,
 }: PropertyMenuProps) {
   const [isOpen, setIsOpen] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const [copiedPublic, setCopiedPublic] = useState(false);
+  const [copiedBoost, setCopiedBoost] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -54,21 +66,43 @@ export function PropertyMenu({
     };
   }, [isOpen]);
 
-  const handleCopyLink = (e: React.MouseEvent) => {
+  const handleCopyPublicLink = async (e: React.MouseEvent) => {
     e.stopPropagation();
-    const url = `${window.location.origin}/#imoveis`;
-    navigator.clipboard.writeText(url);
-    setCopied(true);
+    const url = buildPropertyPublicPageUrl(window.location.origin, propertySlug);
+    await copyText(url);
+    setCopiedPublic(true);
     setTimeout(() => {
-      setCopied(false);
+      setCopiedPublic(false);
+      setIsOpen(false);
+    }, 1500);
+  };
+
+  const handleCopyBoostLink = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    const url = buildPropertyCaptureUrl(window.location.origin, {
+      id: propertyId,
+      slug: propertySlug,
+      nome: propertyName,
+    });
+    await copyText(url);
+    setCopiedBoost(true);
+    setTimeout(() => {
+      setCopiedBoost(false);
       setIsOpen(false);
     }, 1500);
   };
 
   const handleOpenWhatsApp = (e: React.MouseEvent) => {
     e.stopPropagation();
+    const link = isNaLanding
+      ? buildPropertyPublicPageUrl(window.location.origin, propertySlug)
+      : buildPropertyCaptureUrl(window.location.origin, {
+          id: propertyId,
+          slug: propertySlug,
+          nome: propertyName,
+        });
     const text = encodeURIComponent(
-      `Olá! Segue informações sobre o empreendimento "${propertyName}":\nConfira os detalhes e disponibilidade.`
+      `Olá! Segue informações sobre o empreendimento "${propertyName}":\n${link}`
     );
     window.open(`https://wa.me/?text=${text}`, "_blank");
     setIsOpen(false);
@@ -76,7 +110,6 @@ export function PropertyMenu({
 
   return (
     <div className="relative inline-block text-left" ref={menuRef}>
-      {/* Botão quadrado primário no canto superior esquerdo (Seção 5.6) */}
       <button
         type="button"
         onClick={(e) => {
@@ -90,8 +123,7 @@ export function PropertyMenu({
       </button>
 
       {isOpen && (
-        <div className="absolute left-0 mt-1.5 w-52 rounded-xl bg-card border border-border shadow-xl py-1.5 z-50 text-xs font-medium animate-fadeIn">
-          {/* 1. Ver Detalhes */}
+        <div className="absolute left-0 mt-1.5 w-56 rounded-xl bg-card border border-border shadow-xl py-1.5 z-50 text-xs font-medium animate-fadeIn">
           <button
             type="button"
             onClick={(e) => {
@@ -105,7 +137,21 @@ export function PropertyMenu({
             <span>Ver Ficha / Detalhes</span>
           </button>
 
-          {/* 2. Alterar Foto / Capa do Imóvel */}
+          {onOpenEdit && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setIsOpen(false);
+                onOpenEdit();
+              }}
+              className="w-full text-left px-3 py-2 text-foreground hover:bg-connect-blue hover:text-white flex items-center gap-2.5 transition-colors"
+            >
+              <Pencil className="w-4 h-4 text-connect-blue group-hover:text-white" />
+              <span>Editar Dados do Imóvel</span>
+            </button>
+          )}
+
           {onOpenEditImage && (
             <button
               type="button"
@@ -121,7 +167,6 @@ export function PropertyMenu({
             </button>
           )}
 
-          {/* 2. Materiais e Anexos (PDFs) */}
           {onOpenMaterials && (
             <button
               type="button"
@@ -137,7 +182,6 @@ export function PropertyMenu({
             </button>
           )}
 
-          {/* 3. Subir na Landing Page */}
           <button
             type="button"
             onClick={(e) => {
@@ -148,10 +192,35 @@ export function PropertyMenu({
             className="w-full text-left px-3 py-2 text-foreground hover:bg-connect-blue hover:text-white flex items-center gap-2.5 transition-colors"
           >
             <Globe className="w-4 h-4 text-emerald-500" />
-            <span>{isNaLanding ? "Gerenciar na Landing" : "Subir na Landing Page"}</span>
+            <span>{isNaLanding ? "Links & Vitrine" : "Subir na Landing / Links"}</span>
           </button>
 
-          {/* 3. Compartilhar via WhatsApp wa.me */}
+          <button
+            type="button"
+            onClick={handleCopyBoostLink}
+            className="w-full text-left px-3 py-2 text-foreground hover:bg-connect-blue hover:text-white flex items-center gap-2.5 transition-colors"
+          >
+            {copiedBoost ? (
+              <Check className="w-4 h-4 text-emerald-500" />
+            ) : (
+              <Sparkles className="w-4 h-4 text-platz-gold" />
+            )}
+            <span>{copiedBoost ? "Link IG Copiado!" : "Link Impulsionar (Instagram)"}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleCopyPublicLink}
+            className="w-full text-left px-3 py-2 text-foreground hover:bg-connect-blue hover:text-white flex items-center gap-2.5 transition-colors"
+          >
+            {copiedPublic ? (
+              <Check className="w-4 h-4 text-emerald-500" />
+            ) : (
+              <Share2 className="w-4 h-4 text-muted-foreground" />
+            )}
+            <span>{copiedPublic ? "Link Copiado!" : "Copiar Link da Ficha"}</span>
+          </button>
+
           <button
             type="button"
             onClick={handleOpenWhatsApp}
@@ -161,21 +230,6 @@ export function PropertyMenu({
             <span>Enviar no WhatsApp</span>
           </button>
 
-          {/* 4. Copiar link do imóvel */}
-          <button
-            type="button"
-            onClick={handleCopyLink}
-            className="w-full text-left px-3 py-2 text-foreground hover:bg-connect-blue hover:text-white flex items-center gap-2.5 transition-colors"
-          >
-            {copied ? (
-              <Check className="w-4 h-4 text-emerald-500" />
-            ) : (
-              <Share2 className="w-4 h-4 text-muted-foreground" />
-            )}
-            <span>{copied ? "Link Copiado!" : "Copiar Link Público"}</span>
-          </button>
-
-          {/* 5. Excluir e Apagar Definitivamente */}
           {(onDelete || onPermanentDelete) && (
             <div className="border-t border-border mt-1 pt-1 space-y-0.5">
               {onDelete && (

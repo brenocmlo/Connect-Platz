@@ -16,6 +16,7 @@ export default function robots(): MetadataRoute.Robots {
           "/",
           "/imoveis",
           "/imoveis/*",
+          "/captura/*",
           "/espelho/*",
           "/icons/*",
           "/manifest.json",

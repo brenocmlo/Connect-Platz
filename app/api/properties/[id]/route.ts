@@ -10,8 +10,7 @@ import { auditSnapshot, fillCoordinates, parsePropertyBody } from "../propertyPa
 import {
   canDeletePropertyForRole,
   canEditPropertyForRole,
-  getModalityScopeErrorMessage,
-  isModalidadeAllowedForRole,
+  sanitizePropertyPatchForRole,
 } from "@/lib/domain/properties/modalityScope";
 
 export const dynamic = "force-dynamic";
@@ -52,8 +51,9 @@ export async function PATCH(req: NextRequest, { params }: Params) {
     if (errors.length > 0) {
       return NextResponse.json({ error: errors.join(" "), details: errors }, { status: 400 });
     }
-    if ("modalidade" in data && !isModalidadeAllowedForRole(data.modalidade, session.role, true)) {
-      return NextResponse.json({ error: getModalityScopeErrorMessage(session.role) }, { status: 403 });
+    const scopeError = sanitizePropertyPatchForRole(current.modalidade, session.role, data);
+    if (scopeError) {
+      return NextResponse.json({ error: scopeError }, { status: 403 });
     }
     if (Object.keys(data).length === 0) {
       return NextResponse.json({ error: "Nenhum campo válido para atualizar." }, { status: 400 });

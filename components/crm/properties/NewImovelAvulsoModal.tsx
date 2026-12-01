@@ -8,6 +8,7 @@ import {
   getDefaultPropertyModalidade,
   isModalidadeAllowedForRole,
   PropertyModalidadeOption,
+  resolveRoleModalityGroup,
 } from "@/lib/domain/properties/modalityScope";
 import { ImageUploadZone } from "./ImageUploadZone";
 import { PropertyModalShell, fieldInput, fieldLabel, fieldTextarea } from "./PropertyModalShell";
@@ -19,6 +20,13 @@ import {
   locationPayload,
   tipologiaPayload,
 } from "./PropertyLocationFields";
+import {
+  buildPropertyPricingPayload,
+  EMPTY_PRICING,
+  PropertyPricingFields,
+  PropertyPricingValue,
+  resolveEstagioForModality,
+} from "./PropertyPricingFields";
 
 interface NewImovelAvulsoModalProps {
   isOpen: boolean;
@@ -26,31 +34,26 @@ interface NewImovelAvulsoModalProps {
   onSuccess: () => void;
 }
 
-const DIFERENCIAIS = ["Piscina Privativa", "Vista Mar", "Mobiliado", "Varanda Gourmet", "Pé na Areia", "Churrasqueira", "Portaria 24h"];
+export const PROPERTY_DIFERENCIAIS = [
+  "Piscina Privativa",
+  "Vista Mar",
+  "Mobiliado",
+  "Varanda Gourmet",
+  "Pé na Areia",
+  "Churrasqueira",
+  "Portaria 24h",
+];
 
 export function NewImovelAvulsoModal({ isOpen, onClose, onSuccess }: NewImovelAvulsoModalProps) {
   const { user } = useCrm();
+  const modalityGroup = resolveRoleModalityGroup(user?.role);
+  const isAluguelVertical = modalityGroup === "ALUGUEL";
   const allowedModalities = getAllowedPropertyModalities(user?.role, false);
   const defaultModalidade = getDefaultPropertyModalidade(user?.role);
 
   const [nome, setNome] = useState("");
   const [modalidade, setModalidade] = useState<PropertyModalidadeOption>(defaultModalidade);
-  const [valorVenda, setValorVenda] = useState("");
-  const [valorDiaria, setValorDiaria] = useState("");
-  const [taxaLimpeza, setTaxaLimpeza] = useState("");
-  const [valorAluguel, setValorAluguel] = useState("");
-  const [valorCondominio, setValorCondominio] = useState("");
-  const [valorIptu, setValorIptu] = useState("");
-  const [valorRepasse, setValorRepasse] = useState("");
-  const [entradaRepasse, setEntradaRepasse] = useState("");
-  const [parcelasRepasse, setParcelasRepasse] = useState("");
-  const [valorParcelaRepasse, setValorParcelaRepasse] = useState("");
-  const [saldoDevedor, setSaldoDevedor] = useState("");
-  const [parcelaMensal, setParcelaMensal] = useState("");
-  const [titularOriginario, setTitularOriginario] = useState("");
-  const [clausulaRepasse, setClausulaRepasse] = useState(
-    "O imóvel permanece registrado em nome do titular originário. O adquirente assume o pagamento contínuo das parcelas. Se houver atraso superior a 3 meses (90 dias), haverá quebra de contrato com perda integral dos valores pagos e retomada do imóvel."
-  );
+  const [pricing, setPricing] = useState<PropertyPricingValue>(EMPTY_PRICING);
   const [location, setLocation] = useState(EMPTY_LOCATION);
   const [tipologia, setTipologia] = useState(EMPTY_TIPOLOGIA);
   const [fotos, setFotos] = useState<string[]>([]);
@@ -64,15 +67,7 @@ export function NewImovelAvulsoModal({ isOpen, onClose, onSuccess }: NewImovelAv
     if (!isOpen) return;
     setNome("");
     setModalidade(getDefaultPropertyModalidade(user?.role));
-    setValorVenda("");
-    setValorDiaria("");
-    setTaxaLimpeza("");
-    setValorAluguel("");
-    setValorCondominio("");
-    setValorIptu("");
-    setValorRepasse("");
-    setSaldoDevedor("");
-    setParcelaMensal("");
+    setPricing(EMPTY_PRICING);
     setLocation(EMPTY_LOCATION);
     setTipologia(EMPTY_TIPOLOGIA);
     setFotos([]);
@@ -80,9 +75,8 @@ export function NewImovelAvulsoModal({ isOpen, onClose, onSuccess }: NewImovelAv
     setExibirNaLandingPage(true);
     setSelectedTags([]);
     setError(null);
-  }, [isOpen]);
+  }, [isOpen, user?.role]);
 
-  // Ajusta apenas a modalidade caso o perfil carregue após a abertura do modal
   useEffect(() => {
     if (!isOpen) return;
     if (!isModalidadeAllowedForRole(modalidade, user?.role, false)) {
@@ -98,13 +92,6 @@ export function NewImovelAvulsoModal({ isOpen, onClose, onSuccess }: NewImovelAv
     setLoading(true);
     setError(null);
     try {
-      const vVenda =
-        modalidade === "VENDA" && valorVenda !== ""
-          ? Number(valorVenda)
-          : modalidade === "REPASSE" && valorRepasse !== ""
-          ? Number(valorRepasse) + Number(saldoDevedor || 0)
-          : null;
-
       const res = await fetch("/api/properties", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -113,21 +100,8 @@ export function NewImovelAvulsoModal({ isOpen, onClose, onSuccess }: NewImovelAv
           tipoCadastro: "AVULSO",
           exibirNaLandingPage,
           modalidade,
-          estagioObra: modalidade === "VERANEIO_TEMPORADA" ? null : "Pronto para Morar",
-          valorVenda: vVenda,
-          valorDiaria: modalidade === "VERANEIO_TEMPORADA" && valorDiaria !== "" ? Number(valorDiaria) : null,
-          taxaLimpeza: modalidade === "VERANEIO_TEMPORADA" && taxaLimpeza !== "" ? Number(taxaLimpeza) : null,
-          valorAluguel: modalidade === "LOCACAO_ANUAL" && valorAluguel !== "" ? Number(valorAluguel) : null,
-          valorCondominio: valorCondominio !== "" ? Number(valorCondominio) : null,
-          valorIptu: valorIptu !== "" ? Number(valorIptu) : null,
-          valorRepasse: modalidade === "REPASSE" && valorRepasse !== "" ? Number(valorRepasse) : null,
-          entradaRepasse: modalidade === "REPASSE" && entradaRepasse !== "" ? Number(entradaRepasse) : null,
-          parcelasRepasse: modalidade === "REPASSE" && parcelasRepasse !== "" ? Number(parcelasRepasse) : null,
-          valorParcelaRepasse: modalidade === "REPASSE" && valorParcelaRepasse !== "" ? Number(valorParcelaRepasse) : null,
-          saldoDevedor: modalidade === "REPASSE" && saldoDevedor !== "" ? Number(saldoDevedor) : null,
-          parcelaMensal: modalidade === "REPASSE" && parcelaMensal !== "" ? Number(parcelaMensal) : null,
-          titularOriginario: modalidade === "REPASSE" && titularOriginario.trim() ? titularOriginario.trim() : null,
-          clausulaRepasse: modalidade === "REPASSE" && clausulaRepasse.trim() ? clausulaRepasse.trim() : null,
+          estagioObra: resolveEstagioForModality(modalidade, "Pronto para Morar", false),
+          ...buildPropertyPricingPayload(modalidade, pricing),
           ...locationPayload(location),
           descricao: descricao || null,
           fotos,
@@ -136,7 +110,7 @@ export function NewImovelAvulsoModal({ isOpen, onClose, onSuccess }: NewImovelAv
         }),
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || "Erro ao cadastrar imóvel avulso.");
+      if (!res.ok) throw new Error(data.error || "Erro ao cadastrar imóvel.");
       onSuccess();
       onClose();
     } catch (err: any) {
@@ -148,7 +122,9 @@ export function NewImovelAvulsoModal({ isOpen, onClose, onSuccess }: NewImovelAv
 
   const modalidadeBtn = (active: boolean) =>
     `flex h-10 items-center justify-center rounded-lg border px-3 text-center text-xs font-bold transition-all ${
-      active ? "border-connect-blue bg-connect-blue text-white shadow-md shadow-connect-blue/20" : "border-border bg-background text-muted-foreground hover:border-connect-blue/40 hover:text-foreground"
+      active
+        ? "border-connect-blue bg-connect-blue text-white shadow-md shadow-connect-blue/20"
+        : "border-border bg-background text-muted-foreground hover:border-connect-blue/40 hover:text-foreground"
     }`;
 
   const footer = (
@@ -163,7 +139,7 @@ export function NewImovelAvulsoModal({ isOpen, onClose, onSuccess }: NewImovelAv
         className="flex items-center gap-1.5 rounded-lg bg-connect-blue px-5 py-2.5 text-xs font-bold text-white shadow-lg shadow-connect-blue/20 transition-all hover:scale-[1.02] hover:bg-connect-deep-blue disabled:opacity-60"
       >
         {loading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-        {loading ? "Cadastrando..." : "Cadastrar Imóvel Avulso"}
+        {loading ? "Cadastrando..." : isAluguelVertical ? "Cadastrar Imóvel" : "Cadastrar Imóvel Avulso"}
       </button>
     </div>
   );
@@ -172,8 +148,12 @@ export function NewImovelAvulsoModal({ isOpen, onClose, onSuccess }: NewImovelAv
     <PropertyModalShell
       open={isOpen}
       onClose={onClose}
-      title="Novo Imóvel Avulso"
-      subtitle="Cadastre apartamentos, casas de rua ou imóveis de temporada individuais."
+      title={isAluguelVertical ? "Cadastrar Imóvel (Para Morar ou Temporada)" : "Novo Imóvel Avulso"}
+      subtitle={
+        isAluguelVertical
+          ? "Cadastre casas ou apartamentos para morar (locação anual) ou temporada por diária."
+          : "Cadastre apartamentos, casas de rua ou imóveis de temporada individuais."
+      }
       icon={
         <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-platz-gold/15 text-amber-600 dark:text-platz-gold">
           <Home className="h-5 w-5" />
@@ -186,99 +166,58 @@ export function NewImovelAvulsoModal({ isOpen, onClose, onSuccess }: NewImovelAv
       )}
 
       <form id="novo-avulso-form" onSubmit={handleSubmit} className="space-y-4 text-xs">
-        <div className={`grid gap-2 ${allowedModalities.length <= 2 ? "grid-cols-2" : "grid-cols-2 sm:grid-cols-4"}`}>
-          {allowedModalities.map((opt) => (
-            <button
-              key={opt.value}
-              type="button"
-              onClick={() => setModalidade(opt.value)}
-              className={modalidadeBtn(modalidade === opt.value)}
-            >
-              {opt.shortLabel}
-            </button>
-          ))}
-        </div>
-
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <div className="sm:col-span-2">
-            <label htmlFor="av-nome" className={fieldLabel}>Título do Imóvel *</label>
-            <input id="av-nome" type="text" required value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Ex.: Cobertura Duplex 3 Suítes" className={fieldInput} />
+        <div className="space-y-1.5">
+          <span className={fieldLabel}>Finalidade / Modalidade</span>
+          <div className={`grid gap-2 ${allowedModalities.length <= 2 ? "grid-cols-2" : "grid-cols-2 sm:grid-cols-4"}`}>
+            {allowedModalities.map((opt) => (
+              <button
+                key={opt.value}
+                type="button"
+                onClick={() => setModalidade(opt.value)}
+                className={modalidadeBtn(modalidade === opt.value)}
+              >
+                {opt.shortLabel}
+              </button>
+            ))}
           </div>
-
-          {modalidade === "VENDA" && (
-            <div className="sm:col-span-2">
-              <label htmlFor="av-valor" className={fieldLabel}>Valor de Venda (R$) *</label>
-              <input id="av-valor" type="number" min="0" required value={valorVenda} onChange={(e) => setValorVenda(e.target.value)} placeholder="Ex.: 750000" className={fieldInput} />
-            </div>
-          )}
-
           {modalidade === "LOCACAO_ANUAL" && (
-            <div className="sm:col-span-2 grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <div>
-                <label htmlFor="av-aluguel" className={fieldLabel}>Aluguel Mensal (R$) *</label>
-                <input id="av-aluguel" type="number" min="0" required value={valorAluguel} onChange={(e) => setValorAluguel(e.target.value)} placeholder="Ex.: 3200" className={fieldInput} />
-              </div>
-              <div>
-                <label htmlFor="av-condominio" className={fieldLabel}>Condomínio (R$)</label>
-                <input id="av-condominio" type="number" min="0" value={valorCondominio} onChange={(e) => setValorCondominio(e.target.value)} placeholder="Ex.: 650" className={fieldInput} />
-              </div>
-              <div>
-                <label htmlFor="av-iptu" className={fieldLabel}>IPTU Mensal/Anual (R$)</label>
-                <input id="av-iptu" type="number" min="0" value={valorIptu} onChange={(e) => setValorIptu(e.target.value)} placeholder="Ex.: 150" className={fieldInput} />
-              </div>
-            </div>
+            <p className="text-[11px] text-muted-foreground">
+              Locação contínua para morar. Para casas de rua sem taxa condominial, deixe Condomínio em branco.
+            </p>
           )}
-
           {modalidade === "VERANEIO_TEMPORADA" && (
-            <>
-              <div>
-                <label htmlFor="av-diaria" className={fieldLabel}>Valor da Diária (R$) *</label>
-                <input id="av-diaria" type="number" min="0" required value={valorDiaria} onChange={(e) => setValorDiaria(e.target.value)} placeholder="Ex.: 850" className={fieldInput} />
-              </div>
-              <div>
-                <label htmlFor="av-limpeza" className={fieldLabel}>Taxa de Limpeza por Estadia (R$)</label>
-                <input id="av-limpeza" type="number" min="0" value={taxaLimpeza} onChange={(e) => setTaxaLimpeza(e.target.value)} placeholder="Ex.: 200 (Taxa única por reserva)" className={fieldInput} />
-              </div>
-            </>
-          )}
-
-          {modalidade === "REPASSE" && (
-            <>
-              <div>
-                <label htmlFor="av-repasse" className={fieldLabel}>Valor do Repasse / Ágio (R$) *</label>
-                <input id="av-repasse" type="number" min="0" required value={valorRepasse} onChange={(e) => setValorRepasse(e.target.value)} placeholder="Ex.: 95000" className={fieldInput} />
-                <span className="text-[10px] text-muted-foreground">Valor total do ágio</span>
-              </div>
-              <div>
-                <label htmlFor="av-saldo" className={fieldLabel}>Saldo Devedor a Assumir (R$) *</label>
-                <input id="av-saldo" type="number" min="0" required value={saldoDevedor} onChange={(e) => setSaldoDevedor(e.target.value)} placeholder="Ex.: 240000" className={fieldInput} />
-                <span className="text-[10px] text-muted-foreground">Saldo do financiamento ativo</span>
-              </div>
-              <div>
-                <label htmlFor="av-entrada" className={fieldLabel}>Entrada do Ágio (R$)</label>
-                <input id="av-entrada" type="number" min="0" value={entradaRepasse} onChange={(e) => setEntradaRepasse(e.target.value)} placeholder="Ex.: 30000" className={fieldInput} />
-                <span className="text-[10px] text-muted-foreground">Entrada sugerida/negociada</span>
-              </div>
-              <div>
-                <label htmlFor="av-parcelas-qtd" className={fieldLabel}>Qtd. Parcelas do Ágio</label>
-                <input id="av-parcelas-qtd" type="number" min="0" max="60" value={parcelasRepasse} onChange={(e) => setParcelasRepasse(e.target.value)} placeholder="Ex.: 12" className={fieldInput} />
-              </div>
-              <div>
-                <label htmlFor="av-parcela" className={fieldLabel}>Parcela do Financiamento (R$)</label>
-                <input id="av-parcela" type="number" min="0" value={parcelaMensal} onChange={(e) => setParcelaMensal(e.target.value)} placeholder="Ex.: 1850" className={fieldInput} />
-                <span className="text-[10px] text-muted-foreground">Parcela assumida do titular</span>
-              </div>
-              <div>
-                <label htmlFor="av-titular" className={fieldLabel}>Titular Originário (Gaveta)</label>
-                <input id="av-titular" type="text" value={titularOriginario} onChange={(e) => setTitularOriginario(e.target.value)} placeholder="Nome do financista originário" className={fieldInput} />
-              </div>
-              <div className="sm:col-span-2">
-                <label htmlFor="av-clausula" className={fieldLabel}>Cláusula Contratual de Repasse (Editável)</label>
-                <textarea id="av-clausula" rows={2} value={clausulaRepasse} onChange={(e) => setClausulaRepasse(e.target.value)} className={fieldTextarea} />
-              </div>
-            </>
+            <p className="text-[11px] text-muted-foreground">
+              Locação por diária (temporada/veraneio) integrada ao controle de reservas e calendário.
+            </p>
           )}
         </div>
+
+        <div>
+          <label htmlFor="av-nome" className={fieldLabel}>Título do Imóvel *</label>
+          <input
+            id="av-nome"
+            type="text"
+            required
+            value={nome}
+            onChange={(e) => setNome(e.target.value)}
+            placeholder={
+              modalidade === "VERANEIO_TEMPORADA"
+                ? "Ex.: Casa Pé na Areia 4 Suítes — Cumbuco"
+                : modalidade === "LOCACAO_ANUAL"
+                ? "Ex.: Casa Duplex 3 Quartos ou Apto Meireles"
+                : "Ex.: Cobertura Duplex 3 Suítes"
+            }
+            className={fieldInput}
+          />
+        </div>
+
+        <PropertyPricingFields
+          idPrefix="av"
+          modalidade={modalidade}
+          isEmpreendimento={false}
+          value={pricing}
+          onChange={setPricing}
+        />
 
         <PropertyLocationFields idPrefix="av" value={location} onChange={setLocation} />
 
@@ -289,7 +228,7 @@ export function NewImovelAvulsoModal({ isOpen, onClose, onSuccess }: NewImovelAv
         <div>
           <span className={fieldLabel}>Diferenciais</span>
           <div className="flex flex-wrap gap-1.5">
-            {DIFERENCIAIS.map((tag) => {
+            {PROPERTY_DIFERENCIAIS.map((tag) => {
               const active = selectedTags.includes(tag);
               return (
                 <button
